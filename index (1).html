@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal Expense Tracker</title>
+<meta name="description" content="Record, categorize, and summarize daily spending. Data stays in your browser; export or import JSON and CSV.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1c2330; --muted: #667085;
+    --border: #e3e6ec; --accent: #2f6fed; --accent-text: #ffffff;
+    --danger: #d92d20; --ok: #12805c; --bar: #cfdcfb;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1b1f27; --text: #e8ebf1; --muted: #98a2b3;
+      --border: #2b313c; --accent: #6c9bff; --accent-text: #0e1320;
+      --danger: #ff6b5e; --ok: #4cc9a0; --bar: #28385f;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.45; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 800px) { .grid { grid-template-columns: 340px 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--text); font: inherit; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); padding: 8px 12px; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+    width: 100%; margin-top: 14px; font-weight: 600; }
+  button.danger { color: var(--danger); }
+  .msg { min-height: 1.3em; margin-top: 10px; font-size: .88rem; }
+  .msg.err { color: var(--danger); } .msg.ok { color: var(--ok); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .stat small { color: var(--muted); display: block; }
+  .stat b { font-size: 1.2rem; }
+  .bar-row { display: grid; grid-template-columns: 105px 1fr 95px; gap: 8px; align-items: center;
+    margin: 6px 0; font-size: .9rem; }
+  .bar { background: var(--bg); border-radius: 6px; height: 14px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--bar); border-right: 3px solid var(--accent); }
+  .amt { text-align: right; font-variant-numeric: tabular-nums; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; min-width: 480px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: .8rem; }
+  td.amt, th.amt { text-align: right; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .empty { color: var(--muted); padding: 8px 0; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  footer { margin-top: 24px; color: var(--muted); font-size: .82rem; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Personal Expense Tracker</h1>
+  <p class="sub">Record, categorize, and summarize your daily spending. Data is saved in your browser.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="add-h">
+      <h2 id="add-h">Add expense</h2>
+      <label for="date">Date</label>
+      <input id="date" type="date">
+      <label for="category">Category</label>
+      <select id="category"></select>
+      <label for="amount">Amount (₹)</label>
+      <input id="amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 250">
+      <label for="desc">Description (optional)</label>
+      <input id="desc" type="text" maxlength="80" placeholder="e.g. Lunch at canteen">
+      <button class="primary" id="addBtn">Add expense</button>
+      <div class="msg" id="msg" role="status" aria-live="polite"></div>
+    </section>
+
+    <div class="stack">
+      <div class="stats">
+        <div class="stat"><small>Total spent</small><b id="sTotal">₹0.00</b></div>
+        <div class="stat"><small>This month</small><b id="sMonth">₹0.00</b></div>
+        <div class="stat"><small>Entries</small><b id="sCount">0</b></div>
+      </div>
+
+      <section class="card">
+        <h2>By category</h2>
+        <div id="cats"></div>
+      </section>
+
+      <section class="card">
+        <h2>By month</h2>
+        <div id="months"></div>
+      </section>
+
+      <section class="card">
+        <h2>All expenses</h2>
+        <div class="scroll"><div id="table"></div></div>
+        <div class="toolbar">
+          <button id="expJson">Export JSON</button>
+          <button id="expCsv">Export CSV</button>
+          <button id="impBtn">Import JSON/CSV</button>
+          <input id="impFile" type="file" accept=".json,.csv" hidden>
+          <button class="danger" id="clearBtn">Clear all</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <footer>Built with HTML, CSS and JavaScript. Based on a Python CLI project.</footer>
+</main>
+
+<script>
+const KEY = "expense_tracker_v1";
+const CATEGORIES = ["Food", "Transport", "Shopping", "Bills", "Entertainment", "Health", "Other"];
+const $ = (id) => document.getElementById(id);
+const money = (n) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// ---------- storage (always wrapped in try/catch) ----------
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    return Array.isArray(d) ? d : [];
+  } catch (e) { return []; }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(expenses)); }
+  catch (e) { flash("Could not save data in this browser.", true); }
+}
+let expenses = load();
+
+// ---------- helpers ----------
+function flash(text, isErr) {
+  const m = $("msg");
+  m.textContent = text;
+  m.className = "msg " + (isErr ? "err" : "ok");
+}
+function todayStr() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+}
+function nextId() { return expenses.reduce((m, e) => Math.max(m, e.id), 0) + 1; }
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function validate(raw) {
+  const date = String(raw.date || "");
+  const amount = Number(raw.amount);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) return null;
+  if (!isFinite(amount) || amount <= 0) return null;
+  const category = CATEGORIES.includes(raw.category) ? raw.category : "Other";
+  return { date, category, amount: Math.round(amount * 100) / 100, description: String(raw.description || "").slice(0, 80) };
+}
+
+// ---------- actions ----------
+function addExpense() {
+  const item = validate({ date: $("date").value, category: $("category").value,
+    amount: $("amount").value, description: $("desc").value.trim() });
+  if (!item) { flash("Enter a valid date and an amount greater than zero.", true); return; }
+  expenses.push({ id: nextId(), ...item });
+  save(); render();
+  $("amount").value = ""; $("desc").value = "";
+  flash("Expense added.", false);
+  $("amount").focus();
+}
+function deleteExpense(id) {
+  expenses = expenses.filter((e) => e.id !== id);
+  save(); render();
+}
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+  URL.revokeObjectURL(a.href);
+}
+function exportJson() { download("expenses.json", JSON.stringify(expenses, null, 2), "application/json"); }
+function exportCsv() {
+  const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+  const rows = ["id,date,category,amount,description"]
+    .concat(expenses.map((e) => [e.id, e.date, e.category, e.amount, q(e.description)].join(",")));
+  download("expenses.csv", rows.join("\n"), "text/csv");
+}
+function parseCsv(text) {
+  const rows = []; let row = [], cell = "", inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') inQ = false;
+      else cell += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+function importFile(file) {
+  const reader = new FileReader();
+  reader.onerror = () => flash("Could not read that file.", true);
+  reader.onload = () => {
+    let incoming = [];
+    try {
+      if (file.name.toLowerCase().endsWith(".json")) {
+        const d = JSON.parse(reader.result);
+        if (!Array.isArray(d)) throw new Error("not a list");
+        incoming = d;
+      } else {
+        const rows = parseCsv(reader.result).filter((r) => r.length > 1);
+        const head = rows.shift().map((h) => h.trim().toLowerCase());
+        incoming = rows.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+      }
+    } catch (e) { flash("Invalid file format.", true); return; }
+    let added = 0, skipped = 0;
+    incoming.forEach((raw) => {
+      const item = validate(raw);
+      if (item) { expenses.push({ id: nextId(), ...item }); added++; } else skipped++;
+    });
+    save(); render();
+    flash(`Imported ${added} records, skipped ${skipped} invalid.`, skipped > 0 && added === 0);
+  };
+  reader.readAsText(file);
+}
+
+// ---------- render ----------
+function sumBy(keyFn) {
+  const t = {};
+  expenses.forEach((e) => { const k = keyFn(e); t[k] = (t[k] || 0) + e.amount; });
+  return t;
+}
+function barRows(totals, sortByValue) {
+  const entries = Object.entries(totals);
+  if (!entries.length) return '<div class="empty">No data yet.</div>';
+  entries.sort(sortByValue ? (a, b) => b[1] - a[1] : (a, b) => (a[0] < b[0] ? 1 : -1));
+  const max = Math.max(...entries.map((x) => x[1]));
+  const total = entries.reduce((s, x) => s + x[1], 0);
+  return entries.map(([k, v]) =>
+    `<div class="bar-row"><span>${esc(k)}</span>
+     <div class="bar" title="${(v / total * 100).toFixed(1)}%"><span style="width:${(v / max * 100).toFixed(1)}%"></span></div>
+     <span class="amt">${money(v)}</span></div>`).join("");
+}
+function render() {
+  const total = expenses.reduce((s, e) => s + e.amount, 0);
+  const ym = todayStr().slice(0, 7);
+  const month = expenses.filter((e) => e.date.startsWith(ym)).reduce((s, e) => s + e.amount, 0);
+  $("sTotal").textContent = money(total);
+  $("sMonth").textContent = money(month);
+  $("sCount").textContent = expenses.length;
+  $("cats").innerHTML = barRows(sumBy((e) => e.category), true);
+  $("months").innerHTML = barRows(sumBy((e) => e.date.slice(0, 7)), false);
+
+  if (!expenses.length) { $("table").innerHTML = '<div class="empty">No expenses recorded yet.</div>'; return; }
+  const rows = [...expenses].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id))
+    .map((e) => `<tr><td>${esc(e.date)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}</td>
+      <td class="amt">${money(e.amount)}</td>
+      <td><button class="danger" data-del="${e.id}" aria-label="Delete expense">Delete</button></td></tr>`).join("");
+  $("table").innerHTML = `<table><thead><tr><th>Date</th><th>Category</th><th>Description</th>
+    <th class="amt">Amount</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// ---------- init ----------
+CATEGORIES.forEach((c) => $("category").add(new Option(c, c)));
+$("date").value = todayStr();
+$("addBtn").addEventListener("click", addExpense);
+$("amount").addEventListener("keydown", (e) => { if (e.key === "Enter") addExpense(); });
+$("table").addEventListener("click", (e) => {
+  const id = e.target.getAttribute && e.target.getAttribute("data-del");
+  if (id) deleteExpense(Number(id));
+});
+$("expJson").addEventListener("click", exportJson);
+$("expCsv").addEventListener("click", exportCsv);
+$("impBtn").addEventListener("click", () => $("impFile").click());
+$("impFile").addEventListener("change", (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; });
+$("clearBtn").addEventListener("click", () => {
+  if (expenses.length && confirm("Delete all expenses? This cannot be undone.")) {
+    expenses = []; save(); render(); flash("All expenses cleared.", false);
+  }
+});
+render();
+</script>
+</body>
+</html>
