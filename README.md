@@ -3,7 +3,7 @@
 A simple expense tracker to record, categorize, and summarize daily spending.
 It comes in two versions: a **Python command-line app** and a **web app** that runs in the browser.
 
-**Live demo:** https://YOUR-USERNAME.github.io/expense-tracker/
+**Live demo:** https://yashbhumkar1246-web.github.io/expense-tracker/
 
 ## Features
 
